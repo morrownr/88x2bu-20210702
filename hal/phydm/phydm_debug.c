@@ -5842,7 +5842,7 @@ void phydm_fw_trace_handler(void *dm_void, u8 *cmd_buf, u8 cmd_len)
 		  "[FW debug message] freg_num = (( %d )), c2h_seq=(( %d ))\n",
 		  freg_num, c2h_seq);
 
-	strncpy(debug_trace_11byte, &cmd_buf[1], (cmd_len - 1));
+	odm_move_memory(dm, debug_trace_11byte, &cmd_buf[1], cmd_len - 1);
 	debug_trace_11byte[cmd_len - 1] = '\0';
 	PHYDM_DBG(dm, DBG_FW_TRACE, "[FW debug message] %s\n",
 		  debug_trace_11byte);
@@ -5873,8 +5873,8 @@ void phydm_fw_trace_handler(void *dm_void, u8 *cmd_buf, u8 cmd_len)
 		return;
 	}
 
-	strncpy((char *)&dm->fw_debug_trace[dm->c2h_cmd_start],
-		(char *)&cmd_buf[1], (cmd_len - 1));
+	odm_move_memory(dm, &dm->fw_debug_trace[dm->c2h_cmd_start],
+			&cmd_buf[1], cmd_len - 1);
 	dm->c2h_cmd_start += (cmd_len - 1);
 	dm->fw_buff_is_enpty = false;
 

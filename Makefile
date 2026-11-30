@@ -2422,6 +2422,14 @@ ifeq ($(shell awk '/\*tdls_mgmt/,/;/ { if (/int link_id/) { print "y"; exit } }'
 ccflags-y += -DRTW_CFG80211_TDLS_LINK_ID
 endif
 
+ifeq ($(shell awk '/\(\*remain_on_channel\)/,/;/ { if (/rx_addr/) { print "y"; exit } }' $(srctree)/include/net/cfg80211.h 2>/dev/null), y)
+ccflags-y += -DRTW_CFG80211_ROC_HAS_RX_ADDR
+endif
+
+ifeq ($(shell awk '/^[[:space:]]*WIPHY_FLAG_SUPPORTS_5_10_MHZ[[:space:]]*=/ { print "y"; exit }' $(srctree)/include/net/cfg80211.h 2>/dev/null), y)
+ccflags-y += -DRTW_CFG80211_HAS_5_10_MHZ_FLAG
+endif
+
 ifeq ($(shell awk '/@drvwrap/ { print "y"; exit }' $(srctree)/include/linux/usb.h), y)
 ccflags-y += -DRTW_USB_HAS_DRVWRAP
 endif
