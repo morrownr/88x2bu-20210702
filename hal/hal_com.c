@@ -1541,10 +1541,18 @@ int hal_read_mac_hidden_rpt(_adapter *adapter)
 
 #if defined(CONFIG_USB_HCI) || defined(CONFIG_PCI_HCI)
 	u8 hci_type = rtw_get_intf_type(adapter);
+	u8 mac_powered = _FALSE;
+	u8 power_on = _FALSE;
 
 	if ((hci_type == RTW_USB || hci_type == RTW_PCIE)
-		&& !rtw_is_hw_init_completed(adapter))
-		rtw_hal_power_on(adapter);
+		&& !rtw_is_hw_init_completed(adapter)) {
+		rtw_hal_get_hwreg(adapter, HW_VAR_APFM_ON_MAC, &mac_powered);
+		if (!mac_powered) {
+			if (rtw_hal_power_on(adapter) == _FAIL)
+				return _FAIL;
+			power_on = _TRUE;
+		}
+	}
 #endif
 
 	/* inform FW mac hidden rpt from reg is needed */
@@ -1584,8 +1592,8 @@ mac_hidden_rpt_hdl:
 		ret = _SUCCESS;
 
 #if defined(CONFIG_USB_HCI) || defined(CONFIG_PCI_HCI)
-	if ((hci_type == RTW_USB || hci_type == RTW_PCIE)
-		&& !rtw_is_hw_init_completed(adapter))
+	/* Do not switch off a MAC owned by the enclosing eFuse read. */
+	if (power_on)
 		rtw_hal_power_off(adapter);
 #endif
 

@@ -186,9 +186,7 @@ void usb_free_recv_priv(_adapter *padapter, u16 ini_in_buf_sz)
 
 	rtw_skb_queue_purge(&precvpriv->rx_skb_queue);
 
-	if (skb_queue_len(&precvpriv->free_recv_skb_queue))
-		RTW_WARN("free_recv_skb_queue not empty, %d\n", skb_queue_len(&precvpriv->free_recv_skb_queue));
-
+	/* Cached and preallocated free RX buffers are expected at teardown. */
 #if !defined(CONFIG_USE_USB_BUFFER_ALLOC_RX)
 #if defined(CONFIG_PREALLOC_RECV_SKB) && defined(CONFIG_PREALLOC_RX_SKB_BUFFER)
 	{

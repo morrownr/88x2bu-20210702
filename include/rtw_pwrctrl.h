@@ -486,6 +486,9 @@ struct pwrctrl_priv {
 	u8		bInSuspend;
 #ifdef CONFIG_BT_COEXIST
 	u8		bAutoResume;
+#endif
+#ifdef CONFIG_USB_HCI
+	/* USB runtime-PM ownership is independent of Bluetooth coexistence. */
 	u8		autopm_cnt;
 #endif
 	u8		bSupportRemoteWakeup;

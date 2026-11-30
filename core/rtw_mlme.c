@@ -2498,8 +2498,10 @@ void rtw_free_assoc_resources(_adapter *adapter, u8 lock_scanned_queue)
 				/* rtw_clear_scan_deny(adapter); */
 			}
 #endif /* CONFIG_P2P */
-		} else
-			RTW_ERR("Free disconnecting network of scanned_queue failed due to pwlan == NULL\n\n");
+		} else {
+			/* A scan flush or an earlier disconnect may remove this entry. */
+			RTW_DBG("No disconnecting network remains in scanned_queue\n");
+		}
 	}
 
 	if ((check_fwstate(pmlmepriv, WIFI_ADHOC_MASTER_STATE) && (adapter->stapriv.asoc_sta_count == 1))

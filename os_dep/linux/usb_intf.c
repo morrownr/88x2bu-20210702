@@ -1159,6 +1159,9 @@ _adapter *rtw_usb_primary_adapter_init(struct dvobj_priv *dvobj,
 #endif
 	rtw_btcoex_wifionly_initialize(padapter);
 
+	/* Firmware download for the hidden report precedes MLME initialization. */
+	padapter->mlmeextpriv.tx_rate = IEEE80211_CCK_RATE_1MB;
+
 	/* step read efuse/eeprom data and get mac_addr */
 	if (rtw_hal_read_chip_info(padapter) == _FAIL)
 		goto free_hal_data;
@@ -1179,13 +1182,17 @@ _adapter *rtw_usb_primary_adapter_init(struct dvobj_priv *dvobj,
 	}
 #endif
 #endif
-	/* 2012-07-11 Move here to prevent the 8723AS-VAU BT auto suspend influence */
+	/* Only acquire a PM reference when interface runtime PM is supported. */
+	dvobj_to_pwrctl(dvobj)->autopm_cnt = 0;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 33))
-	if (usb_autopm_get_interface(pusb_intf) < 0)
-		RTW_INFO("can't get autopm:\n");
-#endif
-#ifdef CONFIG_BT_COEXIST
-	dvobj_to_pwrctl(dvobj)->autopm_cnt = 1;
+	if (usb_drv.usbdrv.supports_autosuspend) {
+		int ret = usb_autopm_get_interface(pusb_intf);
+
+		if (ret < 0)
+			RTW_WARN("can't get autopm: %d\n", ret);
+		else
+			dvobj_to_pwrctl(dvobj)->autopm_cnt = 1;
+	}
 #endif
 
 	/* set mac addr */
@@ -1223,9 +1230,7 @@ exit:
 
 static void rtw_usb_primary_adapter_deinit(_adapter *padapter)
 {
-#if defined(CONFIG_WOWLAN) || defined(CONFIG_BT_COEXIST)
 	struct pwrctrl_priv *pwrctl = adapter_to_pwrctl(padapter);
-#endif
 	struct mlme_priv *pmlmepriv = &padapter->mlmepriv;
 
 	RTW_INFO(FUNC_ADPT_FMT"\n", FUNC_ADPT_ARG(padapter));
@@ -1252,7 +1257,6 @@ static void rtw_usb_primary_adapter_deinit(_adapter *padapter)
 
 	RTW_INFO("+r871xu_dev_remove, hw_init_completed=%d\n", rtw_get_hw_init_completed(padapter));
 
-#ifdef CONFIG_BT_COEXIST
 	if (1 == pwrctl->autopm_cnt) {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 33))
 		usb_autopm_put_interface(adapter_to_dvobj(padapter)->pusbintf);
@@ -1261,9 +1265,8 @@ static void rtw_usb_primary_adapter_deinit(_adapter *padapter)
 #else
 		usb_autosuspend_device(adapter_to_dvobj(padapter)->pusbdev, 1);
 #endif
-		pwrctl->autopm_cnt--;
+		pwrctl->autopm_cnt = 0;
 	}
-#endif
 
 	rtw_free_drv_sw(padapter);
 

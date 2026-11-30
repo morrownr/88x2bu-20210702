@@ -620,9 +620,19 @@ u8 rtl8822b_read_efuse(PADAPTER adapter)
 	u8 *efuse_map = NULL;
 	u8 valid;
 	u8 ret = _FAIL;
+	u8 mac_powered = _FALSE;
+	u8 power_on = _FALSE;
 
 	hal = GET_HAL_DATA(adapter);
 	efuse_map = hal->efuse_eeprom_data;
+
+	/* All eFuse consumers, including PHYDM, require an enabled MAC. */
+	rtw_hal_get_hwreg(adapter, HW_VAR_APFM_ON_MAC, &mac_powered);
+	if (!mac_powered) {
+		if (rtw_hal_power_on(adapter) == _FAIL)
+			return _FAIL;
+		power_on = _TRUE;
+	}
 
 	/* 1. Read registers to check hardware eFuse available or not */
 	val8 = rtw_read8(adapter, REG_SYS_EEPROM_CTRL_8822B);
@@ -694,6 +704,8 @@ u8 rtl8822b_read_efuse(PADAPTER adapter)
 	ret = _SUCCESS;
 
 exit:
+	if (power_on)
+		rtw_hal_power_off(adapter);
 	return ret;
 }
 
