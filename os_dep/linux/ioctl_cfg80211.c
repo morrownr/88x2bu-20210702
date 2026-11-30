@@ -2040,7 +2040,7 @@ static int cfg80211_rtw_add_key(struct wiphy *wiphy, struct net_device *ndev
 		goto addkey_end;
 	}
 
-	strncpy((char *)param->u.crypt.alg, alg_name, IEEE_CRYPT_ALG_NAME_LEN);
+	strscpy((char *)param->u.crypt.alg, alg_name, sizeof(param->u.crypt.alg));
 
 
 	if (!mac_addr || is_broadcast_ether_addr(mac_addr)
@@ -5123,8 +5123,7 @@ static int rtw_cfg80211_add_monitor_if(_adapter *padapter, char *name, struct ne
 	}
 
 	mon_ndev->type = ARPHRD_IEEE80211_RADIOTAP;
-	strncpy(mon_ndev->name, name, IFNAMSIZ);
-	mon_ndev->name[IFNAMSIZ - 1] = 0;
+	strscpy(mon_ndev->name, name, sizeof(mon_ndev->name));
 #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 11, 8))
 	mon_ndev->priv_destructor = rtw_ndev_destructor;
 #else
@@ -7106,7 +7105,11 @@ static int cfg80211_rtw_set_monitor_channel(struct wiphy *wiphy
 
 void rtw_cfg80211_external_auth_request(_adapter *padapter, union recv_frame *rframe)
 {
-	struct rtw_external_auth_params params;
+#if (KERNEL_VERSION(4, 17, 0) <= LINUX_VERSION_CODE) \
+    || defined(CONFIG_KERNEL_PATCH_EXTERNAL_AUTH)
+	struct cfg80211_external_auth_params params = {0};
+	int ret;
+#endif
 	struct wireless_dev *wdev = padapter->rtw_wdev;
 	struct net_device *netdev = wdev_to_ndev(wdev);
 	struct mlme_ext_priv *pmlmeext = &(padapter->mlmeextpriv);
@@ -7122,15 +7125,18 @@ void rtw_cfg80211_external_auth_request(_adapter *padapter, union recv_frame *rf
 
 #if (KERNEL_VERSION(4, 17, 0) <= LINUX_VERSION_CODE) \
     || defined(CONFIG_KERNEL_PATCH_EXTERNAL_AUTH)
-	params.action = EXTERNAL_AUTH_START;
+	params.action = NL80211_EXTERNAL_AUTH_START;
 	_rtw_memcpy(params.bssid, get_my_bssid(&pmlmeinfo->network), ETH_ALEN);
 	params.ssid.ssid_len = pmlmeinfo->network.Ssid.SsidLength;
 	_rtw_memcpy(params.ssid.ssid, pmlmeinfo->network.Ssid.Ssid,
 		pmlmeinfo->network.Ssid.SsidLength);
-	params.key_mgmt_suite = 0x8ac0f00;
+	params.key_mgmt_suite = cpu_to_be32(WLAN_AKM_SUITE_SAE);
 
-	cfg80211_external_auth_request(netdev,
-		(struct cfg80211_external_auth_params *)&params, GFP_ATOMIC);
+	/* Use the native ABI: modern kernels also inspect pmkid/mld_addr. */
+	ret = cfg80211_external_auth_request(netdev, &params, GFP_ATOMIC);
+	if (ret)
+		RTW_ERR("%s: external authentication request failed: %d\n",
+			__func__, ret);
 #elif (KERNEL_VERSION(2, 6, 37) <= LINUX_VERSION_CODE)
 	set_frame_sub_type(frame, WIFI_AUTH);
 
@@ -7676,7 +7682,11 @@ static s32 cfg80211_rtw_remain_on_channel(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0))
 	enum nl80211_channel_type channel_type,
 #endif
-	unsigned int duration, u64 *cookie)
+	unsigned int duration, u64 *cookie
+#ifdef RTW_CFG80211_ROC_HAS_RX_ADDR
+	, const u8 *rx_addr
+#endif
+	)
 {
 	s32 err = 0;
 	u8 remain_ch = (u8) ieee80211_frequency_to_channel(channel->center_freq);
@@ -10359,12 +10369,10 @@ static int rtw_cfg80211_init_wiphy(_adapter *adapter, struct wiphy *wiphy)
 	#endif
 #endif
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0))
-#ifdef CONFIG_WIFI_MONITOR
+#if defined(CONFIG_WIFI_MONITOR) && defined(RTW_CFG80211_HAS_5_10_MHZ_FLAG)
 	/* Currently only for Monitor debugging */
 	wiphy->flags |= WIPHY_FLAG_SUPPORTS_5_10_MHZ;
 #endif
-#endif /* (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0)) */
 
 	ret = _SUCCESS;
 
@@ -10500,12 +10508,21 @@ static int rtw_hostapd_acs_dump_survey(struct wiphy *wiphy, struct net_device *n
 int cfg80211_rtw_external_auth(struct wiphy *wiphy, struct net_device *dev,
 	struct cfg80211_external_auth_params *params)
 {
-	PADAPTER padapter = (_adapter *)rtw_netdev_priv(dev);
+	struct rtw_external_auth_params rtw_params = {0};
 
 	RTW_INFO(FUNC_NDEV_FMT"\n", FUNC_NDEV_ARG(dev));
 
-	rtw_cfg80211_external_auth_status(wiphy, dev,
-		(struct rtw_external_auth_params *)params);
+	/* Never cast the kernel's pointer-based PMKID to our legacy array. */
+	rtw_params.action = (enum external_auth_action)params->action;
+	_rtw_memcpy(rtw_params.bssid, params->bssid, ETH_ALEN);
+	rtw_params.ssid = params->ssid;
+	rtw_params.key_mgmt_suite = params->key_mgmt_suite;
+	rtw_params.status = params->status;
+#if (KERNEL_VERSION(5, 1, 0) <= LINUX_VERSION_CODE)
+	if (params->pmkid)
+		_rtw_memcpy(rtw_params.pmkid, params->pmkid, PMKID_LEN);
+#endif
+	rtw_cfg80211_external_auth_status(wiphy, dev, &rtw_params);
 
 	return 0;
 }

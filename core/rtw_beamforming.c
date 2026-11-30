@@ -1535,6 +1535,9 @@ static void _beamforming_leave(PADAPTER adapter, u8 *ra)
 	struct beamformee_entry *bfee = NULL;
 	u8 bHwStateAddInit = _FALSE;
 
+	/* Closing an unassociated interface has no peer entry to remove. */
+	if (is_zero_ether_addr(ra))
+		return;
 
 	RTW_INFO("+%s\n", __FUNCTION__);
 
@@ -1542,11 +1545,9 @@ static void _beamforming_leave(PADAPTER adapter, u8 *ra)
 	bfer = _bfer_get_entry_by_addr(adapter, ra);
 	bfee = _bfee_get_entry_by_addr(adapter, ra);
 
-	if (!bfer && !bfee) {
-		RTW_WARN("%s: " MAC_FMT " is neither beamforming ee or er!!\n",
-			__FUNCTION__, MAC_ARG(ra));
+	/* Non-beamforming peers and repeated disconnects have no entry. */
+	if (!bfer && !bfee)
 		return;
-	}
 
 	if (bfer)
 		_bfer_remove_entry(adapter, bfer);
